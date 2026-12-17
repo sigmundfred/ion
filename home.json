@@ -1,0 +1,76 @@
+{
+  "rooms": [
+    {
+      "id": "salon",
+      "name": "Salon"
+    }
+  ],
+  "devices": {
+    "zigbee-4524a0.a4c138b836721d32_1": "salon"
+  },
+  "names": {
+    "zigbee-4524a0.0ceff6fffedcda76_1": "Detecteur Sonoff"
+  },
+  "dashboard": {
+    "cols": 12,
+    "widgets": [
+      {
+        "id": "wmxohwx0e",
+        "dev": "zigbee-4524a0.0ceff6fffedcda76_1",
+        "attr": "motion.detected",
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 2
+      },
+      {
+        "id": "wmxr86p7c",
+        "dev": "meteo.tours",
+        "attr": "x-meteo.now.condition",
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 2
+      },
+      {
+        "id": "wmxr86wl4",
+        "dev": "meteo.tours",
+        "attr": "temperature.value",
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 2
+      }
+    ]
+  },
+  "history": [
+    {
+      "dev": "sim.motion",
+      "attr": "battery.level"
+    },
+    {
+      "dev": "sim.motion",
+      "attr": "battery.low"
+    },
+    {
+      "dev": "sim.motion",
+      "attr": "illuminance.value"
+    },
+    {
+      "dev": "sim.motion",
+      "attr": "motion.detected"
+    },
+    {
+      "dev": "sim.plug",
+      "attr": "power.energy"
+    },
+    {
+      "dev": "zigbee-4524a0.0ceff6fffedcda76_1",
+      "attr": "motion.detected"
+    },
+    {
+      "dev": "zigbee-4524a0.a4c138b836721d32_1",
+      "attr": "temperature.value"
+    }
+  ]
+}

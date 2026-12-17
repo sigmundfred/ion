@@ -1,0 +1,98 @@
+{
+  "id": "lumiere-couloir",
+  "nodes": [
+    {
+      "id": "t",
+      "type": "trigger.attr",
+      "params": {
+        "dev": "sim.motion",
+        "attr": "motion.detected",
+        "to": true
+      }
+    },
+    {
+      "id": "lux",
+      "type": "data.attr",
+      "params": {
+        "dev": "sim.motion",
+        "attr": "illuminance.value"
+      }
+    },
+    {
+      "id": "dark",
+      "type": "logic.compare",
+      "params": {
+        "op": "<",
+        "b": 50
+      }
+    },
+    {
+      "id": "if",
+      "type": "flow.if"
+    },
+    {
+      "id": "on",
+      "type": "action.call",
+      "params": {
+        "dev": "sim.lamp",
+        "cmd": "level.set",
+        "args": {
+          "transition": 500
+        }
+      }
+    },
+    {
+      "id": "lvl",
+      "type": "data.const",
+      "params": {
+        "value": 40
+      }
+    },
+    {
+      "id": "wait",
+      "type": "flow.delay",
+      "params": {
+        "ms": 120000
+      }
+    },
+    {
+      "id": "off",
+      "type": "action.call",
+      "params": {
+        "dev": "sim.lamp",
+        "cmd": "onoff.off"
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "t.out",
+      "to": "if.in"
+    },
+    {
+      "from": "lux.value",
+      "to": "dark.a"
+    },
+    {
+      "from": "dark.result",
+      "to": "if.cond"
+    },
+    {
+      "from": "if.then",
+      "to": "on.in"
+    },
+    {
+      "from": "lvl.value",
+      "to": "on.arg.value"
+    },
+    {
+      "from": "on.out",
+      "to": "wait.in"
+    },
+    {
+      "from": "wait.out",
+      "to": "off.in"
+    }
+  ],
+  "name": "Lumière du salon quand on passe dans le couloir, s'il fait sombre"
+}

@@ -1,0 +1,13 @@
+/bin/
+/dist/
+/automations/
+auth.json
+examples/esp32/build/
+examples/esp32/sdkconfig
+examples/esp32/sdkconfig.old
+dev.env
+/.dev/
+tuya-state.json
+meteo-places.json
+/zwave-js/
+camera-store.json

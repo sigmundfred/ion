@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/ion/protocole-v1.schema.json",
+  "title": "Protocole commun core <-> connecteurs, v1",
+  "description": "Un message JSON (ou CBOR, mêmes clés) publié sous ion/v1/. Le champ t choisit le type. Les champs inconnus sont ignorés par les récepteurs.",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/meta" },
+    { "$ref": "#/$defs/state" },
+    { "$ref": "#/$defs/attr" },
+    { "$ref": "#/$defs/signal" },
+    { "$ref": "#/$defs/action" },
+    { "$ref": "#/$defs/ack" },
+    { "$ref": "#/$defs/sys" }
+  ],
+  "$defs": {
+    "nodeId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "deviceId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.[A-Za-z0-9_:-]{1,64}$" },
+    "capName": { "type": "string", "pattern": "^([a-z][a-z0-9_]*|x-[a-z0-9]+\\.[a-z][a-z0-9_]*)$" },
+    "capPath": {
+      "description": "cap.nom, par exemple onoff.on ou x-tuya.fan_speed.value",
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9_]*|x-[a-z0-9]+\\.[a-z][a-z0-9_]*)\\.[a-z][a-z0-9_]*$"
+    },
+    "value": {
+      "description": "Valeur typée : bool, int, float, enum/string, color, duration/time (int ms).",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "number" },
+        { "type": "string" },
+        { "$ref": "#/$defs/color" }
+      ]
+    },
+    "color": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["h", "s"],
+          "properties": {
+            "h": { "type": "number", "minimum": 0, "maximum": 360 },
+            "s": { "type": "number", "minimum": 0, "maximum": 100 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["ct"],
+          "properties": { "ct": { "type": "integer", "minimum": 100, "maximum": 1000 } }
+        }
+      ]
+    },
+    "typeDecl": {
+      "description": "Déclaration de type d'un attribut, d'un argument ou d'un champ de signal.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["bool", "int", "float", "enum", "string", "color", "duration", "time"] },
+        "unit": { "type": "string" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number" },
+        "values": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+      },
+      "if": { "properties": { "type": { "const": "enum" } } },
+      "then": { "required": ["values"] }
+    },
+    "capDecl": {
+      "description": "Objet vide pour une capacité du catalogue ; description complète pour une capacité x- ou une restriction.",
+      "type": "object",
+      "properties": {
+        "attrs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/typeDecl" } },
+        "cmds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "args": { "type": "object", "additionalProperties": { "$ref": "#/$defs/typeDecl" } },
+              "required": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "signals": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "data": { "type": "object", "additionalProperties": { "$ref": "#/$defs/typeDecl" } }
+            }
+          }
+        }
+      }
+    },
+    "envelope": {
+      "type": "object",
+      "required": ["v", "t", "id", "ts", "src"],
+      "properties": {
+        "v": { "type": "integer", "minimum": 1 },
+        "t": { "type": "string" },
+        "id": { "type": ["string", "integer"] },
+        "ts": { "type": "integer", "minimum": 0 },
+        "src": { "anyOf": [{ "$ref": "#/$defs/nodeId" }, { "const": "core" }] }
+      }
+    },
+    "manifest": {
+      "description": "Retenu sur ion/v1/node/{nodeId}/manifest",
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "required": ["kind", "version", "proto"],
+      "properties": {
+        "t": { "const": "manifest" },
+        "kind": { "type": "string" },
+        "version": { "type": "string" },
+        "proto": { "type": "array", "items": { "type": "integer" }, "minItems": 1 },
+        "host": {
+          "type": "object",
+          "properties": { "os": { "type": "string" }, "arch": { "type": "string" } }
+        },
+        "features": { "type": "array", "items": { "enum": ["pairing", "ota", "state", "sys", "stop", "seen"] } }
+      }
+    },
+    "meta": {
+      "description": "Retenu sur ion/v1/dev/{nodeId}/{localId}/meta ; message vide = appareil retiré",
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "required": ["dev", "caps"],
+      "properties": {
+        "t": { "const": "meta" },
+        "dev": { "$ref": "#/$defs/deviceId" },
+        "name": { "type": "string" },
+        "room": { "type": "string" },
+        "vendor": { "type": "string" },
+        "model": { "type": "string" },
+        "mac": { "type": "string", "description": "adresse MAC (aa:bb:cc:dd:ee:ff) si connue : le core propose de fusionner les objets qui la partagent" },
+        "caps": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/capName" },
+          "additionalProperties": { "$ref": "#/$defs/capDecl" }
+        }
+      }
+    },
+    "attrMap": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/capPath" },
+      "additionalProperties": { "$ref": "#/$defs/value" }
+    },
+    "state": {
+      "description": "Retenu sur ion/v1/dev/{nodeId}/{localId}/state",
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "required": ["dev"],
+      "anyOf": [{ "required": ["state"] }, { "required": ["seen"] }],
+      "properties": {
+        "t": { "const": "state" },
+        "dev": { "$ref": "#/$defs/deviceId" },
+        "state": { "$ref": "#/$defs/attrMap" },
+        "seen": { "type": "integer", "description": "dernière réception d'un message de l'objet par le connecteur (ms Unix), même sans changement de valeur ; envoyé par les nœuds qui déclarent la feature seen. Sans elle, le core date la réception à chaque event de l'objet" }
+      }
+    },
+    "attr": {
+      "description": "Event sur ion/v1/evt/{nodeId}/{localId}",
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "required": ["dev", "set"],
+      "properties": {
+        "t": { "const": "attr" },
+        "dev": { "$ref": "#/$defs/deviceId" },
+        "set": { "$ref": "#/$defs/attrMap" }
+      }
+    },
+    "signal": {
+      "description": "Event ponctuel sur ion/v1/evt/{nodeId}/{localId}",
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "required": ["dev", "sig"],
+      "properties": {
+        "t": { "const": "signal" },
+        "dev": { "$ref": "#/$defs/deviceId" },
+        "sig": { "$ref": "#/$defs/capPath" },
+        "data": { "type": "object", "additionalProperties": { "$ref": "#/$defs/value" } }
+      }
+    },
+    "action": {
+      "description": "Publiée par le core sur ion/v1/act/{nodeId}",
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "required": ["dev", "cmd"],
+      "properties": {
+        "t": { "const": "action" },
+        "src": { "const": "core" },
+        "dev": { "$ref": "#/$defs/deviceId" },
+        "cmd": { "$ref": "#/$defs/capPath" },
+        "args": { "type": "object", "additionalProperties": { "$ref": "#/$defs/value" } },
+        "ttl": { "type": "integer", "minimum": 0, "default": 5000 }
+      }
+    },
+    "ack": {
+      "description": "Publié par le nœud sur ion/v1/ack/{nodeId}",
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "required": ["re", "status"],
+      "properties": {
+        "t": { "const": "ack" },
+        "re": { "type": ["string", "integer"] },
+        "status": { "enum": ["ok", "error", "expired"] },
+        "code": { "enum": ["unknown_device", "unknown_command", "bad_args", "unreachable", "busy", "internal"] },
+        "msg": { "type": "string" },
+        "result": { "type": "object", "description": "Réponse facultative à l'action, rendue au seul demandeur (jamais diffusée ni historisée)" }
+      },
+      "if": { "properties": { "status": { "const": "error" } } },
+      "then": { "required": ["code"] }
+    },
+    "sys": {
+      "description": "Messages de service sur ion/v1/sys/{nodeId}",
+      "properties": {
+        "t": { "enum": ["sync", "pair", "rename", "remove", "log", "stop"] },
+        "dev": { "$ref": "#/$defs/deviceId" },
+        "duration": { "type": "integer", "minimum": 0 },
+        "name": { "type": "string" },
+        "room": { "type": "string" },
+        "level": { "enum": ["debug", "info", "warn", "error"] },
+        "msg": { "type": "string" }
+      },
+      "required": ["t"],
+      "allOf": [
+        { "$ref": "#/$defs/envelope" },
+        { "if": { "properties": { "t": { "const": "pair" } } }, "then": { "required": ["duration"] } },
+        { "if": { "properties": { "t": { "enum": ["rename", "remove"] } } }, "then": { "required": ["dev"] } },
+        { "if": { "properties": { "t": { "const": "log" } } }, "then": { "required": ["level", "msg"] } }
+      ]
+    }
+  }
+}

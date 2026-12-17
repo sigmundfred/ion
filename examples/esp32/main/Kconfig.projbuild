@@ -1,0 +1,14 @@
+menu "Ion"
+    config ION_BROKER_URI
+        string "Broker URI"
+        default "mqtt://192.168.1.10:1883"
+    config ION_NODE_ID
+        string "Node id"
+        default "esp32-relais"
+    config ION_PASSWORD
+        string "Node password (empty if the core has no auth file)"
+        default ""
+    config ION_RELAY_GPIO
+        int "Relay GPIO"
+        default 2
+endmenu

@@ -1,0 +1,143 @@
+# Cocoon
+
+Orchestrateur domotique léger : un seul binaire Go (environ 7 Mo, une douzaine de Mo de RAM au repos)
+qui embarque le broker MQTT, le registre d'appareils, le routage des actions, le moteur
+d'automatisation et une API HTTP. Les connecteurs (Zigbee, Tuya, Matter, ESP32…) sont des
+processus séparés qui peuvent tourner sur d'autres machines et ne parlent qu'au broker.
+
+Le protocole entre le core et les connecteurs est décrit dans la spécification v1 et
+dans `docs/protocole-v1.schema.json`.
+
+## Démarrage rapide
+
+```sh
+make build             # bin/cocoon et bin/cocoon-sim (Go 1.25 ou plus)
+./bin/cocoon -debug    # broker sur :1883, API sur :8080, automatisations dans ./automations
+./bin/cocoon-sim       # dans un autre terminal : lampe, prise, détecteur et bouton simulés
+
+curl localhost:8080/api/devices
+curl -X POST localhost:8080/api/devices/sim.lamp/actions -d '{"cmd":"level.set","args":{"value":30}}'
+```
+
+Les pièces sont gérées par le core : celle qu'annonce un connecteur sert de valeur par
+défaut, l'utilisateur peut la changer sans que le connecteur ait à la retenir.
+
+Pour essayer les automatisations d'exemple avec le simulateur :
+
+```sh
+cp examples/automations/*.json automations/
+./bin/cocoon-sim -motion-every 20s -button-every 45s
+```
+
+## Compilation croisée
+
+`make dist` produit les binaires dans `dist/` pour Linux arm64 (MXQ Pro 4K sous Armbian,
+Raspberry Pi 64 bits), arm v7 et v6 (anciens Raspberry Pi), amd64, et macOS arm64 et amd64.
+Ils sont statiques : il suffit de copier le fichier sur la machine.
+
+## Options du core
+
+| Option | Défaut | Rôle |
+| --- | --- | --- |
+| `-mqtt` | `:1883` | écoute MQTT TCP |
+| `-mqtt-ws` | vide | écoute MQTT websocket (pour un frontend web) |
+| `-http` | `:8080` | API HTTP |
+| `-auth` | vide | fichier d'identifiants des nœuds (voir `auth.example.json`) ; vide = tout client accepté |
+| `-api-token` | `$COCOON_API_TOKEN` | jeton Bearer exigé par l'API |
+| `-automations` | `automations` | dossier des automatisations |
+| `-prefix` | `cocoon` | préfixe des topics |
+| `-cors` | `http://localhost:5173` | origines web autorisées à appeler l'API (séparées par des virgules, `*` = toutes) |
+| `-home` | `home.json` | pièces, tableau de bord et choix d'historisation |
+| `-influx-url` | `$COCOON_INFLUX_URL` | adresse d'InfluxDB, par exemple `http://localhost:8086` ; vide = pas d'historique |
+| `-influx-token` | `$COCOON_INFLUX_TOKEN` | jeton InfluxDB |
+| `-influx-org` | `$COCOON_INFLUX_ORG` | organisation (InfluxDB 2.x seulement) ; vide = celle du jeton s'il n'en voit qu'une |
+| `-influx-bucket` | `cocoon` | bucket (2.x) ou base (3.x) |
+| `-influx-version` | `2` | `2` (requêtes Flux) ou `3` (requêtes SQL) |
+| `-influx-flush` | `10s` | intervalle d'écriture des points |
+
+Avec `-auth`, chaque nœud se connecte avec son `nodeId` comme identifiant et ne peut publier
+que sous ses propres topics.
+
+## Historique (InfluxDB)
+
+Chaque donnée (attribut d'un appareil, par exemple `temperature.value` de `zb.salon-t`) peut
+être historisée ou non, au choix, depuis la fiche de l'objet dans l'interface ou par
+`POST /api/history/config`. Le choix est gardé dans `home.json`. Quand une donnée est
+historisée, chaque changement est écrit dans InfluxDB :
+
+- mesure = chemin de l'attribut (`temperature.value`), tags `dev`, `node`, `name`, `room`,
+  champ `value` (nombre à virgule, booléen ou texte) ;
+- écriture par lots via `/api/v2/write`, compris par InfluxDB 2.x et 3.x ;
+- si InfluxDB est injoignable, les points attendent en mémoire (20 000 au plus, les plus
+  anciens sont abandonnés au-delà) et partent au retour du serveur.
+
+```sh
+./bin/cocoon -influx-url http://localhost:8086 -influx-org maison -influx-bucket cocoon \
+             -influx-token "$JETON"                     # InfluxDB 2.x
+./bin/cocoon -influx-url http://localhost:8181 -influx-version 3 -influx-bucket cocoon \
+             -influx-token "$JETON"                     # InfluxDB 3 Core
+```
+
+Sur un Raspberry Pi 32 bits, InfluxDB 3 n'est pas disponible : utilisez InfluxDB 2.x (sur
+la même machine ou ailleurs sur le réseau).
+
+## Interface web
+
+L'interface est une application React séparée, dans `frontend/`. Elle a quatre espaces :
+tableau de bord (favoris rangés sur une grille), maison (objets par pièce et gestion des
+pièces), objets (tous les appareils, leurs données, l'historique) et automatisations
+(éditeur en blocs). Elle tourne
+sur votre poste et parle au core par l'API :
+
+```sh
+cd frontend && npm install
+COCOON_CORE=http://localhost:8080 npm run dev    # puis http://localhost:5173
+```
+
+Voir `frontend/README.md`.
+
+## API HTTP
+
+| Méthode et chemin | Rôle |
+| --- | --- |
+| `GET /api/nodes` | nœuds connus et leur présence |
+| `GET /api/devices`, `GET /api/devices/{id}` | appareils, capacités résolues et état |
+| `POST /api/devices/{id}/actions` | `{"cmd":"onoff.on","args":{},"ttl":5000}` ; attend l'accusé du connecteur |
+| `POST /api/devices/{id}/rename` | `{"name":"…","room":"…"}` |
+| `DELETE /api/devices/{id}` | demande au connecteur d'oublier l'appareil |
+| `POST /api/nodes/{id}/sync`, `POST /api/nodes/{id}/pair` | republication, appairage |
+| `GET/PUT/DELETE /api/automations/{id}` | lecture, création ou mise à jour validée, suppression |
+| `GET /api/node-types` | catalogue des blocs pour l'éditeur (ports typés, catégories) |
+| `GET /api/catalog` | catalogue des capacités |
+| `GET /api/events` | flux temps réel (Server-Sent Events) |
+| `GET/PUT /api/rooms` | pièces dans l'ordre d'affichage ; `PUT` remplace la liste (un renommage garde les objets, une suppression les laisse sans pièce) |
+| `POST /api/devices/{id}/room` | `{"room":"cuisine"}` range un objet dans une pièce (`""` = sans pièce) |
+| `GET/PUT /api/dashboard` | grille des favoris : `{"cols":12,"widgets":[{"id","dev","attr","x","y","w","h"}]}` |
+| `GET /api/history/config` | données historisées |
+| `POST /api/history/config` | `{"dev":"sim.lamp","attr":"level.value","enabled":true}` |
+| `GET /api/history/status` | état de l'écriture vers InfluxDB (points en attente, dernière erreur) |
+| `GET /api/history/{dev}?attr=…&range=24h` | valeurs passées (moyennées par fenêtre pour les nombres) ; `range` accepte `6h`, `7d`, `2w`, ou `from`/`to` en ms |
+
+## Organisation du code
+
+| Dossier | Contenu |
+| --- | --- |
+| `cmd/cocoon` | le core |
+| `cmd/cocoon-sim` | connecteur simulé |
+| `cmd/cocoon-sonos`, `internal/sonos` | connecteur Sonos (réseau local, UPnP) |
+| `cmd/cocoon-tuya`, `internal/tuya` | connecteur Tuya / Smart Life (cloud) |
+| `pkg/protocol` | messages, codecs JSON et CBOR, topics, catalogue de capacités |
+| `pkg/connector` | SDK Go pour écrire un connecteur |
+| `internal/broker` | broker MQTT embarqué (mochi-mqtt) et ACL par nœud |
+| `internal/core` | traitement des messages, routage des actions et des accusés |
+| `internal/registry` | nœuds, appareils, état, events internes |
+| `internal/automation` | moteur d'automatisation (graphes de blocs typés) |
+| `internal/api` | API HTTP |
+| `internal/home` | pièces, tableau de bord, choix d'historisation (`home.json`) |
+| `internal/history` | écriture et lecture de l'historique dans InfluxDB |
+| `examples/esp32` | composant ESP-IDF et exemple de nœud (relais et température) |
+| `examples/automations` | automatisations d'exemple |
+| `frontend` | interface web : tableau de bord, maison, objets, éditeur d'automatisations |
+
+Le format des automatisations est décrit dans `docs/automatisations.md`, le connecteur Sonos
+dans `docs/sonos.md`, le connecteur Tuya (objets Smart Life) dans `docs/tuya.md`.

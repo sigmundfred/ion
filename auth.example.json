@@ -1,0 +1,10 @@
+{
+  "nodes": {
+    "mxq-salon": "change-moi",
+    "sim": "change-moi-aussi",
+    "esp32-relais": "encore-un-autre"
+  },
+  "admins": {
+    "outil": "mot-de-passe-admin"
+  }
+}

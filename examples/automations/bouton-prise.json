@@ -1,0 +1,47 @@
+{
+  "id": "bouton-prise",
+  "name": "Appui long sur le bouton : bascule la prise",
+  "mode": "single",
+  "nodes": [
+    {
+      "id": "t",
+      "type": "trigger.signal",
+      "params": {
+        "dev": "sim.button",
+        "sig": "button.press",
+        "match": {
+          "kind": "long"
+        }
+      }
+    },
+    {
+      "id": "a",
+      "type": "action.call",
+      "params": {
+        "dev": "sim.plug",
+        "cmd": "onoff.toggle"
+      }
+    },
+    {
+      "id": "log",
+      "type": "action.log",
+      "params": {
+        "msg": "échec de la commande de la prise"
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "t.out",
+      "to": "a.in"
+    },
+    {
+      "from": "a.error",
+      "to": "log.in"
+    },
+    {
+      "from": "a.err",
+      "to": "log.value"
+    }
+  ]
+}
